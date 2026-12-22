@@ -1,35 +1,37 @@
-const STORAGE_KEY = "tiny-diary.entries.v1";
+const STORAGE_KEY = "study-log.entries.v1";
 
 const moods = {
-  happy: {
-    label: "うれしい",
-    face: "😊",
+  mastered: {
+    label: "できる",
+    face: "★",
     score: 5,
   },
-  calm: {
-    label: "おだやか",
-    face: "😌",
+  good: {
+    label: "ほぼ理解",
+    face: "◎",
     score: 4,
   },
-  normal: {
-    label: "ふつう",
-    face: "🙂",
+  learning: {
+    label: "練習中",
+    face: "○",
     score: 3,
   },
-  tired: {
-    label: "つかれた",
-    face: "😵‍💫",
+  hard: {
+    label: "まだ難しい",
+    face: "△",
     score: 2,
   },
-  sad: {
-    label: "しょんぼり",
-    face: "🥲",
+  review: {
+    label: "復習必要",
+    face: "再",
     score: 1,
   },
 };
 
 const form = document.querySelector("#diary-form");
 const dateInput = document.querySelector("#entry-date");
+const subjectInput = document.querySelector("#study-subject");
+const minutesInput = document.querySelector("#study-minutes");
 const noteInput = document.querySelector("#entry-note");
 const clearButton = document.querySelector("#clear-button");
 const entryList = document.querySelector("#entry-list");
@@ -139,7 +141,8 @@ function getFilteredEntries() {
   return entries.filter((entry) => {
     const mood = moods[entry.mood];
     const matchesMood = selectedMood === "all" || entry.mood === selectedMood;
-    const searchableText = `${entry.date} ${entry.note} ${mood?.label ?? ""}`.toLowerCase();
+    const searchableText =
+      `${entry.date} ${entry.subject ?? ""} ${entry.note} ${mood?.label ?? ""}`.toLowerCase();
     const matchesQuery = !query || searchableText.includes(query);
 
     return matchesMood && matchesQuery;
@@ -151,7 +154,7 @@ function renderEntries() {
 
   entryList.innerHTML = filteredEntries
     .map((entry) => {
-      const mood = moods[entry.mood] ?? moods.normal;
+      const mood = moods[entry.mood] ?? moods.learning;
 
       return `
         <li class="entry-card">
@@ -159,6 +162,8 @@ function renderEntries() {
             <span class="entry-date">${formatDate(entry.date)}</span>
             <span class="mood-badge">${mood.face} ${mood.label}</span>
           </div>
+          <strong>${escapeHtml(entry.subject || "科目未設定")}</strong>
+          <span class="entry-note">${Number(entry.minutes) || 0}分</span>
           <p class="entry-note">${escapeHtml(entry.note)}</p>
           <div class="entry-actions">
             <button type="button" data-action="edit" data-date="${entry.date}">編集</button>
@@ -172,12 +177,12 @@ function renderEntries() {
   if (entries.length > 0 && filteredEntries.length === 0) {
     emptyState.innerHTML = `
       <strong>条件に合う記録がありません</strong>
-      <span>検索ワードや気分フィルターを変えてみてください。</span>
+      <span>検索ワードや理解度フィルターを変えてみてください。</span>
     `;
   } else {
     emptyState.innerHTML = `
       <strong>まだ記録がありません</strong>
-      <span>今日の気分と一言メモを保存すると、ここに表示されます。</span>
+      <span>科目、学習時間、理解度、メモを保存すると、ここに表示されます。</span>
     `;
   }
 
@@ -200,7 +205,7 @@ function renderBiorhythm() {
   if (entries.length === 0) {
     rhythmChart.innerHTML = "";
     biorhythmMessage.textContent = "記録を保存すると表示されます";
-    biorhythmDetail.textContent = "最近7件の気分を波形グラフで表示します。";
+    biorhythmDetail.textContent = "最近7件の理解度を推移グラフで表示します。";
     return;
   }
 
@@ -209,12 +214,12 @@ function renderBiorhythm() {
     .slice(0, 7)
     .reverse();
   const totalScore = recentEntries.reduce((sum, entry) => {
-    return sum + (moods[entry.mood]?.score ?? moods.normal.score);
+    return sum + (moods[entry.mood]?.score ?? moods.learning.score);
   }, 0);
   const average = totalScore / recentEntries.length;
-  const firstScore = moods[recentEntries[0].mood]?.score ?? moods.normal.score;
+  const firstScore = moods[recentEntries[0].mood]?.score ?? moods.learning.score;
   const lastEntry = recentEntries[recentEntries.length - 1];
-  const lastScore = moods[lastEntry.mood]?.score ?? moods.normal.score;
+  const lastScore = moods[lastEntry.mood]?.score ?? moods.learning.score;
   const trend = lastScore - firstScore;
 
   rhythmChart.innerHTML = createBiorhythmSvg(recentEntries);
@@ -235,7 +240,7 @@ function createBiorhythmSvg(recentEntries) {
   const chartWidth = width - padding.left - padding.right;
   const chartHeight = height - padding.top - padding.bottom;
   const points = recentEntries.map((entry, index) => {
-    const mood = moods[entry.mood] ?? moods.normal;
+    const mood = moods[entry.mood] ?? moods.learning;
     const x =
       recentEntries.length === 1
         ? padding.left + chartWidth / 2
@@ -267,7 +272,7 @@ function createBiorhythmSvg(recentEntries) {
       class="rhythm-svg"
       viewBox="0 0 ${width} ${height}"
       role="img"
-      aria-label="最近${recentEntries.length}件の気分バイオリズム"
+      aria-label="最近${recentEntries.length}件の理解度の推移"
     >
       <defs>
         <linearGradient id="rhythm-line-gradient" x1="0%" y1="0%" x2="100%" y2="0%">
@@ -338,34 +343,34 @@ function buildSinglePointWave(point, chartWidth) {
 
 function getBiorhythmMessage(trend, average, entryLength) {
   if (entryLength === 1) {
-    return "最初のリズムを記録しました";
+    return "最初の学習記録です";
   }
 
   if (trend >= 2) {
-    return "上向きのリズム";
+    return "理解が大きく進んでいます";
   }
 
   if (trend >= 0.5) {
-    return "少し上向き";
+    return "理解が少し進んでいます";
   }
 
   if (trend <= -2) {
-    return "休むサイン多め";
+    return "復習や見直しをおすすめ";
   }
 
   if (trend <= -0.5) {
-    return "少し下がり気味";
+    return "難しいテーマが続いています";
   }
 
   if (average >= 4) {
-    return "安定していい流れ";
+    return "理解が安定しています";
   }
 
   if (average <= 2.2) {
-    return "ゆっくり整えたいリズム";
+    return "基礎から少しずつ復習";
   }
 
-  return "安定したリズム";
+  return "学習が安定して続いています";
 }
 
 function render() {
@@ -378,9 +383,11 @@ function render() {
 function resetForm() {
   form.reset();
   dateInput.value = getTodayIso();
+  subjectInput.value = "";
+  minutesInput.value = "";
   clearSelectedMood();
   noteInput.value = "";
-  editingLabel.textContent = "今日の記録を書いています";
+  editingLabel.textContent = "今日の学習を記録しています";
   updateCharCount();
   updateSaveState("未保存");
   renderBiorhythm();
@@ -396,6 +403,8 @@ function updateSaveState(text) {
 
 function loadEntryIntoForm(entry) {
   dateInput.value = entry.date;
+  subjectInput.value = entry.subject || "";
+  minutesInput.value = entry.minutes || "";
   setSelectedMood(entry.mood);
   noteInput.value = entry.note;
   editingLabel.textContent = `${formatDate(entry.date)}の記録を編集中`;
@@ -408,10 +417,12 @@ form.addEventListener("submit", (event) => {
   event.preventDefault();
 
   const date = dateInput.value;
+  const subject = subjectInput.value.trim();
+  const minutes = Number(minutesInput.value);
   const mood = getSelectedMood();
   const note = noteInput.value.trim();
 
-  if (!date || !mood || !note) {
+  if (!date || !subject || !Number.isFinite(minutes) || minutes < 1 || !mood || !note) {
     updateSaveState("入力を確認");
     return;
   }
@@ -421,6 +432,8 @@ form.addEventListener("submit", (event) => {
   const nextEntry = {
     id: existingIndex >= 0 ? entries[existingIndex].id : createId(),
     date,
+    subject,
+    minutes,
     mood,
     note,
     createdAt: existingIndex >= 0 ? entries[existingIndex].createdAt : now,
@@ -452,6 +465,8 @@ dateInput.addEventListener("change", () => {
   }
 
   clearSelectedMood();
+  subjectInput.value = "";
+  minutesInput.value = "";
   noteInput.value = "";
   editingLabel.textContent = `${formatDate(dateInput.value)}の記録を書いています`;
   updateCharCount();
@@ -461,6 +476,14 @@ dateInput.addEventListener("change", () => {
 
 noteInput.addEventListener("input", () => {
   updateCharCount();
+  updateSaveState("編集中");
+});
+
+subjectInput.addEventListener("input", () => {
+  updateSaveState("編集中");
+});
+
+minutesInput.addEventListener("input", () => {
   updateSaveState("編集中");
 });
 
